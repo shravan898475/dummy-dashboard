@@ -1,6 +1,33 @@
 import { useMemo, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 
+const downloadCsv = (rows) => {
+  if (!rows.length) return
+
+  const headers = ['Name', 'Email', 'Role', 'Status', 'Joined']
+  const csvRows = [headers.join(',')]
+
+  rows.forEach((row) => {
+    const values = [
+      `"${row.name}"`,
+      `"${row.email}"`,
+      `"${row.role}"`,
+      `"${row.status}"`,
+      `"${row.joined}"`,
+    ]
+
+    csvRows.push(values.join(','))
+  })
+
+  const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'selected-users.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 const users = [
   { id: 1, name: 'Ava Brooks', role: 'Product designer', status: 'Active', email: 'ava@example.com', joined: '2024-01-04' },
   { id: 2, name: 'Liam Chen', role: 'Frontend engineer', status: 'Pending', email: 'liam@example.com', joined: '2024-02-18' },
@@ -18,6 +45,7 @@ const UsersPage = () => {
   const [searchQuery, setSearchQuery] = useState('')
   const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' })
   const [currentPage, setCurrentPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState([])
 
   const filteredAndSortedUsers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -71,6 +99,28 @@ const UsersPage = () => {
     setCurrentPage(page)
   }
 
+  const toggleSelection = (id) => {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    )
+  }
+
+  const handleSelectAll = () => {
+    const filteredIds = filteredAndSortedUsers.map((user) => user.id)
+    const allFilteredSelected = filteredIds.every((id) => selectedIds.includes(id))
+
+    if (allFilteredSelected) {
+      setSelectedIds((current) => current.filter((id) => !filteredIds.includes(id)))
+      return
+    }
+
+    setSelectedIds((current) => [...new Set([...current, ...filteredIds])])
+  }
+
+  const selectedUsers = users.filter((user) => selectedIds.includes(user.id))
+  const hasSelectedUsers = selectedUsers.length > 0
+  const allFilteredSelected = filteredAndSortedUsers.length > 0 && filteredAndSortedUsers.every((user) => selectedIds.includes(user.id))
+
   return (
     <>
       <PageHeader
@@ -94,14 +144,31 @@ const UsersPage = () => {
               }}
             />
           </label>
-          <div className="table-meta">
-            Showing {visibleUsers.length} of {filteredAndSortedUsers.length} users
+          <div className="table-actions">
+            <button
+              type="button"
+              className="ghost-btn"
+              disabled={!hasSelectedUsers}
+              onClick={() => downloadCsv(selectedUsers)}
+            >
+              Download selected ({selectedUsers.length})
+            </button>
+            <div className="table-meta">
+              Showing {visibleUsers.length} of {filteredAndSortedUsers.length} users
+            </div>
           </div>
         </div>
 
         <table className="table">
           <thead>
             <tr>
+              <th className="checkbox-cell">
+                <input
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  onChange={handleSelectAll}
+                />
+              </th>
               <th>
                 <button type="button" className="table-sort-btn" onClick={() => handleSort('name')}>
                   Name {sortConfig.key === 'name' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}
@@ -123,6 +190,13 @@ const UsersPage = () => {
             {visibleUsers.length > 0 ? (
               visibleUsers.map((user) => (
                 <tr key={user.id}>
+                  <td className="checkbox-cell">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(user.id)}
+                      onChange={() => toggleSelection(user.id)}
+                    />
+                  </td>
                   <td>
                     <div className="user-cell">
                       <strong>{user.name}</strong>
@@ -139,7 +213,7 @@ const UsersPage = () => {
               ))
             ) : (
               <tr>
-                <td colSpan="3" className="empty-state">
+                <td colSpan="4" className="empty-state">
                   No users match your search.
                 </td>
               </tr>
